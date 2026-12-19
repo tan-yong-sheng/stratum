@@ -319,7 +319,7 @@ func (d *Doc) MachineOriginPlugin(m Machine) *OriginPlugin {
 	return d.Origins[inst.Type]
 }
 
-// Dir resolves the configuration directory: --config, then
+// Dir resolves the configuration directory: the dir argument, then
 // $STRATUM_CONFIG_DIR, then $XDG_CONFIG_HOME/stratum, then ~/.config/stratum.
 func Dir(flag string) string {
 	if flag != "" {

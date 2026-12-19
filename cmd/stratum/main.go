@@ -123,7 +123,7 @@ Usage:
                                  power off machines (asks first)
   stratum version
 
-The config directory is --config, then $STRATUM_CONFIG_DIR, then
+The config directory is the [dir] argument, then $STRATUM_CONFIG_DIR, then
 $XDG_CONFIG_HOME/stratum, then ~/.config/stratum.
 `)
 }
