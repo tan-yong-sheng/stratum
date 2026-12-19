@@ -23,10 +23,14 @@ Go 1.24.0 (`go.mod`); deps are `pelletier/go-toml/v2`,
 `santhosh-tekuri/jsonschema/v6`, `golang.org/x/text`.
 
 The config directory is the `[dir]` argument or `$STRATUM_CONFIG_DIR`; there
-is no `--config` flag. While developing, point the CLI at a throwaway dir:
+is no `--config` flag. A scratch dir needs a `config.toml`, and
+`$STRATUM_KIT_DIR` points at the plugin axes so they resolve without an
+installed kit:
 
 ```
-STRATUM_CONFIG_DIR=/tmp/stratum-dev go run ./cmd/stratum config validate
+cp config/config.toml /tmp/stratum-dev/config.toml
+STRATUM_CONFIG_DIR=/tmp/stratum-dev STRATUM_KIT_DIR=$PWD/config \
+  go run ./cmd/stratum config validate
 ```
 
 ## Layout
