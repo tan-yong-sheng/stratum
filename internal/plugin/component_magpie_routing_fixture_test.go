@@ -33,6 +33,12 @@ type magpieRoutingFixture struct {
 
 func newMagpieRoutingFixture(t *testing.T) *magpieRoutingFixture {
 	t.Helper()
+	// The fake magpie is a python3 script and install.sh hands off to
+	// the Python-backed component; skip the whole suite when python3 is
+	// missing rather than only the fixture-presence test.
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is required by the component")
+	}
 	f := &magpieRoutingFixture{dir: t.TempDir()}
 	f.bin = filepath.Join(f.dir, "bin")
 	f.home = filepath.Join(f.dir, "home")

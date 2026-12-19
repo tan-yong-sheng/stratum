@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,9 +42,6 @@ func routingSettings() map[string]string {
 
 func TestMagpieRoutingFixtureIsPresent(t *testing.T) {
 	f := newMagpieRoutingFixture(t)
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 is required by the component")
-	}
 	if _, _, err := f.install(t, map[string]string{}); err != nil {
 		t.Fatalf("install with an empty config failed: %v", err)
 	}
@@ -119,9 +117,18 @@ func TestMagpieRoutingConvergesProvidersGroupsAndOrder(t *testing.T) {
 	}
 
 	// Everything magpie or the operator owns and this component does not
-	// name survives untouched.
-	if state["searches"] == nil || state["customField"] == nil {
-		t.Fatalf("unrelated providers.json fields were lost: %v", state)
+	// name survives untouched: compare values, not just key presence.
+	for key, want := range map[string]string{
+		"searches":    `{"keep":true}`,
+		"customField": `{"a":1}`,
+	} {
+		got, err := json.Marshal(state[key])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Fatalf("%s = %s, want %s", key, got, want)
+		}
 	}
 
 	calls := f.calls(t)
@@ -218,6 +225,7 @@ func TestMagpieRoutingRejectsAKey(t *testing.T) {
 	if calls := f.calls(t); len(calls) != 0 {
 		t.Fatalf("magpie was called despite the refusal:\n%s", strings.Join(calls, "\n"))
 	}
+	assertNoOwnedRecord(t, f)
 }
 
 func TestMagpieRoutingRejectsFallback(t *testing.T) {
@@ -239,23 +247,41 @@ func TestMagpieRoutingRejectsFallback(t *testing.T) {
 	if calls := f.calls(t); len(calls) != 0 {
 		t.Fatalf("magpie was called despite the refusal:\n%s", strings.Join(calls, "\n"))
 	}
+	assertNoOwnedRecord(t, f)
+}
+
+// assertNoOwnedRecord checks that a refused install left no ownership
+// record behind: nothing was converged, so the component owns nothing.
+func assertNoOwnedRecord(t *testing.T, f *magpieRoutingFixture) {
+	t.Helper()
+	owned := filepath.Join(f.home, ".local", "state", "stratum", "magpie-routing", "owned.json")
+	if _, err := os.Stat(owned); !os.IsNotExist(err) {
+		t.Fatalf("refused install wrote an ownership record: %v", err)
+	}
 }
 
 func TestMagpieRoutingMissingMagpie(t *testing.T) {
 	f := newMagpieRoutingFixture(t)
 	f.seed(t, foreignSeed)
 
-	// PATH holds python3 but no magpie: install.sh must fail before converge.py.
-	env := []string{
-		"HOME=" + f.home,
-		"PATH=" + filepath.Dir(os.Getenv("PATH")),
-	}
-	// Keep a working python3 by putting the brew bin dir on PATH too.
-	if dir, err := exec.LookPath("python3"); err == nil {
-		env[1] = "PATH=" + filepath.Dir(dir) + ":/usr/bin:/bin"
+	// PATH holds only the helpers install.sh needs (python3 and dirname)
+	// and no magpie, so the missing-CLI result does not depend on what the
+	// host has installed: install.sh must fail before converge.py.
+	bin := t.TempDir()
+	for _, name := range []string{"python3", "dirname"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			t.Skipf("%s is required by the component: %v", name, err)
+		}
+		if err := os.Symlink(path, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cmd := exec.Command("bash", filepath.Join(f.comp, "install.sh"))
-	cmd.Env = env
+	cmd.Env = []string{
+		"HOME=" + f.home,
+		"PATH=" + bin,
+	}
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("install without magpie succeeded: %s", out)
