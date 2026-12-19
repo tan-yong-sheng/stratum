@@ -23,7 +23,7 @@ clients and settings they carry. It is switched on by `[stacks] enabled` in
 so nothing downstream changes. See
 [docs/design/stacks.md](docs/design/stacks.md).
 
-Four component kinds, discriminated by `kind` in `component.toml`:
+Five component kinds, discriminated by `kind` in `component.toml`:
 
 | Kind | Meaning | Example |
 |---|---|---|
@@ -31,6 +31,7 @@ Four component kinds, discriminated by `kind` in `component.toml`:
 | `agent` | An install that also declares an agent contract | `pi` |
 | `sync` | Make a tree on the host match a source | `dotfiles` |
 | `configure` | Mutate another program's settings | `magpie-agent-routing` |
+| `package` | Let an agent install an artifact into itself | `pi-packages` |
 
 ## Verbs
 
