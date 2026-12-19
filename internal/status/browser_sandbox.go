@@ -1,6 +1,10 @@
 package status
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
+)
 
 // t3BrowserSandboxCheck is the remote command that reports whether the T3
 // component's built-in browser can start its sandbox on the machine. The
@@ -103,8 +107,12 @@ const t3BrowserSandboxCheck = `[ "$(uname -s)" = Linux ] || exit 0; sandbox_opt_
 // might be unreachable, the origin might be misconfigured, the command
 // might be missing. So an execution error is an ordinary failure, and
 // only the confirmed blocked result is advisory.
-func t3BrowserSandboxProbe(script, machine string, env map[string]string) Probe {
-	code, err := runOrigin(script, []string{"exec", machine, "--", "bash", "-lc", t3BrowserSandboxCheck}, env)
+func t3BrowserSandboxProbe(script, originType, machine string, env map[string]string) Probe {
+	// The check runs in a login shell for the PATH the browser and sudo
+	// live on. remoteexec.LoginArgv keeps that login shell and applies the
+	// issue #109 env-clearing prefix.
+	args := append([]string{"exec", machine, "--"}, remoteexec.LoginArgv(originType, t3BrowserSandboxCheck)...)
+	code, err := runOrigin(script, args, env)
 	if err != nil {
 		return Probe{Component: "t3 browser sandbox", OK: false,
 			Command: "browser sandbox check (" + err.Error() + ")"}

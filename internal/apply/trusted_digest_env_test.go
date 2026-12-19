@@ -29,6 +29,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
 )
 
 // poisonedLibDir builds a directory holding a broken libcrypto.so.3.
@@ -163,7 +165,7 @@ func digestOfEnv(t *testing.T, candidates []string, extra map[string]string, fil
 	t.Helper()
 	script := trustedDigestRule(candidates) +
 		"stratum_digest " + shellQuote(file) + " 2>/dev/null; echo \"rc=$?\"\n"
-	argv := remoteBashArgv(script)
+	argv := remoteexec.Argv("local", script)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = t.TempDir()
 	env := []string{"HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}

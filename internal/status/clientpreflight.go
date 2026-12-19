@@ -3,6 +3,7 @@ package status
 import (
 	"github.com/tan-yong-sheng/stratum/internal/clientcheck"
 	"github.com/tan-yong-sheng/stratum/internal/config"
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
 )
 
 // The remote side of a client's preflight checks, reported by
@@ -20,7 +21,7 @@ import (
 // A transport failure is reported as its own probe: the checks did not
 // run, so they are unknown rather than passed, and the report says so
 // instead of showing nothing.
-func clientRemoteProbes(d *config.Doc, script, name string, env map[string]string, m config.Machine) []Probe {
+func clientRemoteProbes(d *config.Doc, script, originType, name string, env map[string]string, m config.Machine) []Probe {
 	var out []Probe
 	for _, clientName := range m.Clients {
 		c := d.Clients[clientName]
@@ -28,9 +29,13 @@ func clientRemoteProbes(d *config.Doc, script, name string, env map[string]strin
 			continue
 		}
 		commands := remoteCheckCommands(c)
+		// The checks run in a login shell for the PATH the link script
+		// uses. remoteexec.LoginArgv keeps that login shell and applies
+		// the issue #109 env-clearing prefix.
 		findings, rerr := clientcheck.RemoteFindings(c, func(cmd string) (string, int, error) {
 			return runOriginCapture(script,
-				[]string{"exec", name, "--", "bash", "-lc", clientcheck.RemotePathExport + cmd}, env)
+				append([]string{"exec", name, "--"},
+					remoteexec.LoginArgv(originType, clientcheck.RemotePathExport+cmd)...), env)
 		})
 		if rerr != nil {
 			out = append(out, Probe{
@@ -51,7 +56,8 @@ func clientRemoteProbes(d *config.Doc, script, name string, env map[string]strin
 				continue
 			}
 			_, code, perr := runOriginCapture(script,
-				[]string{"exec", name, "--", "bash", "-lc", clientcheck.RemotePathExport + "true"}, env)
+				append([]string{"exec", name, "--"},
+					remoteexec.LoginArgv(originType, clientcheck.RemotePathExport+"true")...), env)
 			unreachable = perr != nil || code != 0
 			break
 		}

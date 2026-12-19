@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tan-yong-sheng/stratum/internal/config"
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
 )
 
 // agentConfigHashError is the sentinel the remote script prints when a path
@@ -156,7 +157,7 @@ func agentConfigHashes(d *config.Doc, machineName string, m config.Machine, agen
 	if script == "" {
 		return map[string]string{}, nil
 	}
-	originScript, env, err := originFor(d, m)
+	originScript, env, originType, err := originFor(d, m)
 	if err != nil {
 		return nil, err
 	}
@@ -169,8 +170,11 @@ func agentConfigHashes(d *config.Doc, machineName string, m config.Machine, agen
 	// commands: no profile, no rc file, no BASH_ENV and no imported
 	// function can reach it. `-lc` would source the remote user's
 	// profile, which is exactly the attacker-influenced PATH the trust
-	// rule exists to ignore.
-	out, code, problem := runHashOriginCapture(originScript, []string{"exec", machineName, "--", "bash", "--noprofile", "--norc", "-p", "-c", script}, env)
+	// rule exists to ignore. remoteexec.Argv adds the issue #109
+	// env-clearing prefix for a shell-parsed origin, so the probe shell
+	// is born unmapped.
+	args := append([]string{"exec", machineName, "--"}, remoteexec.Argv(originType, script)...)
+	out, code, problem := runHashOriginCapture(originScript, args, env)
 
 	// Whatever the probe managed to print is parsed, even when the probe
 	// failed. A failure reports that the probe is not trustworthy; it

@@ -5,6 +5,7 @@ import (
 
 	"github.com/tan-yong-sheng/stratum/internal/clientcheck"
 	"github.com/tan-yong-sheng/stratum/internal/config"
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
 )
 
 // checkClientPreflight runs the checks a client declares for the LOCAL
@@ -87,8 +88,11 @@ func checkClientRemotePreflight(mc *ctx, c *config.ClientPlugin) error {
 // (clientcheck.RemotePathExport), and returns the combined output, exit
 // code, and transport error.
 func (c *ctx) capturePreflight(cmd string) (string, int, error) {
-	return runCapture(c.script,
-		[]string{"exec", c.name, "--", "bash", "-lc", clientcheck.RemotePathExport + cmd}, c.env)
+	// The check runs in a login shell for the PATH the link script uses.
+	// remoteexec.LoginArgv keeps that login shell and applies the issue
+	// #109 env-clearing prefix.
+	args := append([]string{"exec", c.name, "--"}, remoteexec.LoginArgv(c.originType, clientcheck.RemotePathExport+cmd)...)
+	return runCapture(c.script, args, c.env)
 }
 
 // reportPreflight prints each finding and returns an error naming every

@@ -26,7 +26,7 @@ func TestOriginForBuildsAdapterEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := d.Config.Machines["box"]
-	script, env, err := originFor(d, m)
+	script, env, _, err := originFor(d, m)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -29,10 +29,16 @@ func versionlessOrigin(t *testing.T) (*config.Doc, config.Machine, string) {
 case "$1" in
   exists) exit 0 ;;
   exec)
-    # The kit calls: exec <machine> -- bash --noprofile --norc -p -c
-    # <command>. Four fields come before the bash arguments.
-    shift 4
-    bash "$@"
+    # The kit calls: exec <machine> -- <argv>. <argv> is either
+    # "bash --noprofile --norc -p -c <command>" or, for a shell-parsed
+    # origin, "LD_PRELOAD= BASH_ENV= ENV= exec bash --noprofile --norc
+    # -p -c <command>". Drop the verb, the machine name, the "--", the
+    # env-clearing prefix and the inner exec, then run the rest.
+    shift 2
+    [ "$1" = "--" ] && shift
+    while [ "$1" = "LD_PRELOAD=" ] || [ "$1" = "BASH_ENV=" ] || [ "$1" = "ENV=" ]; do shift; done
+    [ "$1" = "exec" ] && shift
+    "$@"
     exit $?
     ;;
   push)

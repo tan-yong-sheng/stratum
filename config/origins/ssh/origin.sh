@@ -58,9 +58,18 @@ case "$verb" in
     ;;
 
   exec)
+    # The kit calls: exec <name> -- <argv...>. Strip the name and the
+    # "--", then join argv into one quoted shell string so the remote
+    # shell re-parses it into the same argv. Quoting matters: an
+    # unquoted join would split a `bash -c <script>` argument at its
+    # spaces, and the script would not run.
+    name="${1:?usage: exec <name> -- <cmd...>}"; shift
     [ "${1:-}" = "--" ] && shift
-    [ $# -gt 0 ] || fail "exec needs a command"
-    ssh "${ssh_args[@]}" "$ssh_host" "$@"
+    [ $# -gt 0 ] || fail "exec needs a command after --"
+    cmd=""
+    for a in "$@"; do cmd="$cmd$(printf ' %q' "$a")"; done
+    cmd="${cmd# }"
+    ssh "${ssh_args[@]}" "$ssh_host" "$cmd"
     ;;
 
   push)
