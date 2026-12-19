@@ -22,8 +22,12 @@ There is no Makefile, no CI config, and no lint config in the repo.
 Go 1.24.0 (`go.mod`); deps are `pelletier/go-toml/v2`,
 `santhosh-tekuri/jsonschema/v6`, `golang.org/x/text`.
 
-While developing, drive the CLI against a throwaway config dir:
-`go run ./cmd/stratum --config /tmp/stratum-dev config validate`.
+The config directory is the `[dir]` argument or `$STRATUM_CONFIG_DIR`; there
+is no `--config` flag. While developing, point the CLI at a throwaway dir:
+
+```
+STRATUM_CONFIG_DIR=/tmp/stratum-dev go run ./cmd/stratum config validate
+```
 
 ## Layout
 
@@ -31,10 +35,11 @@ While developing, drive the CLI against a throwaway config dir:
 cmd/stratum/          CLI entry: main.go plus one file per verb group
 internal/config/      config.toml loader, plugin manifests, validation
 internal/plan/        ordered deploy steps from the resolved config
-internal/apply/       mutating executor: apply, update, delete, lifecycle
+internal/apply/       mutating executor: apply, update, delete, lifecycle;
+                      the plugin scripts (origin.sh, install.sh) run here
 internal/status/      status, inventory, doctor, drift, live probes
-internal/kit/         kit vs plugin home resolution
-internal/plugin/      plugin loading and script execution
+internal/kit/         built-in plugin code: kit source, kit dir, sync, status
+internal/plugin/      user-owned plugin copies: eject, diff, reset
 internal/lockfile/    per-machine record of what was applied
 config/config.toml    this repo's own fleet intent (live config, see Gotchas)
 config/origins/       origin plugins: how a machine comes to exist
@@ -73,9 +78,10 @@ and state).
   `auth.json`: a whole-directory copy must never overwrite live secret
   values (that was a real incident).
 - Secret values never appear in argv, plan output, status output, or logs.
-- Mutating verbs print the plan first and support `--dry-run`. `--force`
-  re-runs unchanged components; `--allow-unlisted` asserts a machine is
-  disposable.
+- `apply` and `update` support `--dry-run`: it prints the plan and changes
+  nothing. `--force` re-runs unchanged components; `--allow-unlisted`
+  asserts a machine is disposable. `delete`, `start`, `stop` and
+  `snapshot save` have no dry-run; `delete` asks before it destroys.
 - Lockfiles (`locks/<machine>.toml` in the config dir) are per-machine
   state, not source, and are gitignored.
 - `references/` is the old bash kit. It is gitignored and nothing in `cmd/`
@@ -94,7 +100,8 @@ and state).
 | Deploy ordering | `internal/plan/plan.go` |
 | Apply / update / delete behavior | `internal/apply/` |
 | Fleet status, inventory, doctor | `internal/status/` |
-| Plugin loading and kit homes | `internal/plugin/`, `internal/kit/` |
+| Plugin loading and kit homes | `internal/kit/`, `internal/config/kit.go` |
+| User-owned plugin copies (eject/diff/reset) | `internal/plugin/` |
 | Per-machine applied state | `internal/lockfile/` |
 | Plugin manifest format | `config/schema/*.schema.json` |
 
@@ -102,8 +109,9 @@ and state).
 
 - `config/config.toml` is the maintainer's live fleet intent, not a
   fixture. Do not edit it to experiment; use a temp config dir or tests.
-- `README.md`'s component-kind table lists four kinds; the code has five
-  (`package` was added later). Trust `internal/config/config.go`.
+- `stratum update` skips `configure` and `sync` components: re-running
+  `install.sh` IS their update. Components without an `update.sh` are
+  skipped too.
 - There is no CI. A change is verified by `go build ./...`, `go vet
   ./...`, `gofmt -l .`, and `go test ./...` run locally, plus a manual
   `stratum plan` / `--dry-run` against a scratch config dir for behavior
