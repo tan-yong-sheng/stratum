@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tan-yong-sheng/stratum/internal/config"
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
 )
 
 type ctx struct {
@@ -19,6 +20,11 @@ type ctx struct {
 	m      config.Machine
 	script string
 	env    map[string]string
+	// originType is the plugin type of the machine's origin (ssh, local,
+	// ...). remoteexec needs it to pick the argv shape the origin can
+	// deliver: a shell-parsed origin takes the env-clearing prefix, a
+	// direct-exec origin takes the plain shape.
+	originType string
 	// linking collects fresh client links for the fleet batch; nil on a
 	// direct applyMachine call, which links each client immediately.
 	linking *clientLinker
@@ -40,7 +46,7 @@ func newCtx(d *config.Doc, name string, m config.Machine) (*ctx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ctx{d: d, name: name, m: m, script: script, env: env}, nil
+	return &ctx{d: d, name: name, m: m, script: script, env: env, originType: inst.Type}, nil
 }
 
 func (c *ctx) mkdir(dirs []string) error {
@@ -149,7 +155,7 @@ func (c *ctx) execRun(cmd string, extraEnv map[string]string, run func(string, [
 			env[k] = v
 		}
 	}
-	args := append([]string{"exec", c.name, "--"}, remoteBashArgv(cmd)...)
+	args := append([]string{"exec", c.name, "--"}, c.remoteBashArgv(cmd)...)
 	out, code, err := run(c.script, args, env)
 	if out != "" {
 		fmt.Print(out)
@@ -169,18 +175,25 @@ func (c *ctx) execRun(cmd string, extraEnv map[string]string, run func(string, [
 	return nil
 }
 
-// remoteBashArgv wraps a remote command in a non-interactive bash that the
-// caller cannot pre-load: --noprofile and --norc skip the profile and rc
-// files, and -p stops BASH_ENV and the import of exported functions. The
-// kit teardown's trust rule decides what may be deleted, so the shell that
-// runs it must not be one the caller can influence.
-func remoteBashArgv(cmd string) []string {
-	return []string{"bash", "--noprofile", "--norc", "-p", "-c", cmd}
+// remoteBashArgv wraps a remote command in the hardened shell shape of
+// issue #109: the env-clearing prefix is applied by the shell that spawns
+// the script shell, and the script shell reads no profile, rc or BASH_ENV
+// and imports no functions. The kit teardown's trust rule decides what may
+// be deleted, so the shell that runs it must not be one the caller can
+// influence.
+func (c *ctx) remoteBashArgv(cmd string) []string {
+	return remoteexec.Argv(c.originType, cmd)
+}
+
+// loginBashArgv is remoteBashArgv for a probe that needs a login shell's
+// PATH.
+func (c *ctx) loginBashArgv(cmd string) []string {
+	return remoteexec.LoginArgv(c.originType, cmd)
 }
 
 // capture runs a remote command and returns its combined output.
 func (c *ctx) capture(cmd string) (string, error) {
-	args := append([]string{"exec", c.name, "--"}, remoteBashArgv(cmd)...)
+	args := append([]string{"exec", c.name, "--"}, c.remoteBashArgv(cmd)...)
 	out, code, err := runCapture(c.script, args, c.env)
 	if err != nil {
 		return "", err
@@ -199,7 +212,7 @@ func (c *ctx) probe(comp *config.Component) (bool, string, error) {
 		return false, "", fmt.Errorf("component %s has no probe", comp.Name)
 	}
 	cmd := "export PATH=\"$HOME/.local/bin:$HOME/.bun/bin:$HOME/.magpie/bin:$PATH\"; " + comp.Probe
-	out, code, err := runCapture(c.script, []string{"exec", c.name, "--", "bash", "-lc", cmd}, c.env)
+	out, code, err := runCapture(c.script, append([]string{"exec", c.name, "--"}, c.loginBashArgv(cmd)...), c.env)
 	if err != nil {
 		return false, "", err
 	}

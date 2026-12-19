@@ -22,6 +22,7 @@ import (
 	"github.com/tan-yong-sheng/stratum/internal/clientcheck"
 	"github.com/tan-yong-sheng/stratum/internal/config"
 	"github.com/tan-yong-sheng/stratum/internal/plan"
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
 )
 
 // Live returns Status's config-level rows, then probes each selected
@@ -157,7 +158,7 @@ func probeMachine(d *config.Doc, name string, m config.Machine) ([]Probe, error)
 		return nil, err
 	}
 
-	script, env, err := originFor(d, m)
+	script, env, originType, err := originFor(d, m)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +177,12 @@ func probeMachine(d *config.Doc, name string, m config.Machine) ([]Probe, error)
 		if c == nil || c.Probe == "" {
 			continue
 		}
-		code, err := runOrigin(script, []string{"exec", name, "--", "bash", "-lc", c.Probe}, env)
+		// The probe runs in a login shell so the PATH the install scripts
+		// export is in effect. remoteexec.LoginArgv keeps that login shell
+		// and, for shell-parsed origins, applies the issue #109
+		// env-clearing program, so the probe shell is born unmapped.
+		args := append([]string{"exec", name, "--"}, remoteexec.LoginArgv(originType, c.Probe)...)
+		code, err := runOrigin(script, args, env)
 		if err != nil {
 			out = append(out, Probe{Component: compName, OK: false, Command: c.Probe + " (" + err.Error() + ")"})
 			continue
@@ -186,7 +192,7 @@ func probeMachine(d *config.Doc, name string, m config.Machine) ([]Probe, error)
 	// The clients the machine links declare their own remote checks: a
 	// runtime that must be on the target for the link to work. They are
 	// read-only, so they run with the probes.
-	out = append(out, clientRemoteProbes(d, script, name, env, m)...)
+	out = append(out, clientRemoteProbes(d, script, originType, name, env, m)...)
 
 	// The t3 component's built-in browser needs a one-time host setup that
 	// its own probe does not cover: on hosts that restrict unprivileged user
@@ -203,19 +209,24 @@ func probeMachine(d *config.Doc, name string, m config.Machine) ([]Probe, error)
 	// successfully-deployed host as broken, and the operator could not
 	// clear it without passwordless sudo.
 	if slices.Contains(ordered, "t3") {
-		out = append(out, t3BrowserSandboxProbe(script, name, env))
+		out = append(out, t3BrowserSandboxProbe(script, originType, name, env))
 	}
 	return out, nil
 }
 
-// originFor resolves the origin adapter script and its environment for a
-// machine, without creating a context (status must not mutate anything).
-func originFor(d *config.Doc, m config.Machine) (string, map[string]string, error) {
+// originFor resolves the origin adapter script, its environment and its
+// plugin type for a machine, without creating a context (status must not
+// mutate anything). The type selects the remoteexec argv shape.
+func originFor(d *config.Doc, m config.Machine) (string, map[string]string, string, error) {
 	inst, ok := d.Config.Origins[*m.Origin]
 	if !ok {
-		return "", nil, fmt.Errorf("origin %q is not declared", *m.Origin)
+		return "", nil, "", fmt.Errorf("origin %q is not declared", *m.Origin)
 	}
-	return originForInstance(d, *m.Origin, inst, m.OriginSettings)
+	script, env, err := originForInstance(d, *m.Origin, inst, m.OriginSettings)
+	if err != nil {
+		return "", nil, "", err
+	}
+	return script, env, inst.Type, nil
 }
 
 // originForInstance resolves an origin adapter and env from the instance

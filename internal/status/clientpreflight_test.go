@@ -42,7 +42,10 @@ func remoteProbeOrigin(t *testing.T, stubs map[string]string) string {
 		}
 	}
 	script := filepath.Join(dir, "origin.sh")
-	write(t, script, "#!/bin/sh\nexport PATH=\""+stubDir+":/usr/bin:/bin\"\nbash -c \"$6\"\n")
+	// The command is the last argv element: the kit wraps it in the
+	// issue #109 env-clearing prefix and the login bash flags, so the
+	// position of the command text depends on the origin type.
+	write(t, script, "#!/bin/bash\nexport PATH=\""+stubDir+":/usr/bin:/bin\"\nbash -c \"${@: -1}\"\n")
 	return script
 }
 
@@ -51,11 +54,11 @@ func remoteProbeOrigin(t *testing.T, stubs map[string]string) string {
 // declared - not the wrapper the kit runs it through.
 func TestClientRemoteProbesReportsEachCheck(t *testing.T) {
 	script := remoteProbeOrigin(t, map[string]string{
-		"t3": "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 0.1.13; fi\nexit 0\n",
+		"t3":        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 0.1.13; fi\nexit 0\n",
 		"systemctl": "#!/bin/sh\nexit 3\n",
 	})
 	m := config.Machine{Clients: []string{"t3"}}
-	probes := clientRemoteProbes(remoteProbeDoc(), script, "box", nil, m)
+	probes := clientRemoteProbes(remoteProbeDoc(), script, "fake", "box", nil, m)
 	if len(probes) != 2 {
 		t.Fatalf("probes = %+v, want one per remote check", probes)
 	}
@@ -84,7 +87,7 @@ func TestClientRemoteProbesReportsEachCheck(t *testing.T) {
 // did not run instead of showing a missing binary or a passed probe.
 func TestClientRemoteProbesReportsATransportFailure(t *testing.T) {
 	m := config.Machine{Clients: []string{"t3"}}
-	probes := clientRemoteProbes(remoteProbeDoc(), filepath.Join(t.TempDir(), "missing.sh"), "box", nil, m)
+	probes := clientRemoteProbes(remoteProbeDoc(), filepath.Join(t.TempDir(), "missing.sh"), "fake", "box", nil, m)
 	if len(probes) != 1 {
 		t.Fatalf("probes = %+v, want one transport probe", probes)
 	}
@@ -103,13 +106,13 @@ func TestClientRemoteProbesTreatsAFailureAfterALostTargetAsUnreachable(t *testin
 	script := filepath.Join(dir, "origin.sh")
 	// The target answers the batch but not the follow-up reachability
 	// probe: the connection dropped between the two.
-	write(t, script, "#!/bin/sh\nexport PATH=/usr/bin:/bin\n"+
-		"case \"$6\" in\n"+
-		"  *\"; true\") exit 1 ;;\n"+
+	write(t, script, "#!/bin/bash\nexport PATH=/usr/bin:/bin\ncmd=\"${@: -1}\"\n"+
+		"case \"$cmd\" in\n"+
+		"  *\"; true'\") exit 1 ;;\n"+
 		"esac\n"+
-		"bash -c \"$6\"\n")
+		"bash -c \"$cmd\"\n")
 	m := config.Machine{Clients: []string{"t3"}}
-	probes := clientRemoteProbes(remoteProbeDoc(), script, "box", nil, m)
+	probes := clientRemoteProbes(remoteProbeDoc(), script, "fake", "box", nil, m)
 	if len(probes) != 1 || probes[0].OK {
 		t.Fatalf("probes = %+v, want a single failing transport probe", probes)
 	}

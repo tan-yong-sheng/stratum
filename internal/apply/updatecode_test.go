@@ -346,20 +346,8 @@ func TestUpdateThatFailsItsPostProbeDoesNotAdvanceTheDigest(t *testing.T) {
 	c.Probe = "bash " + probePath
 
 	script := filepath.Join(t.TempDir(), "origin.sh")
-	origin := `#!/usr/bin/env bash
-case "$1" in
-  exists) exit 0 ;;
-  exec)
-    shift 4
-    bash "$@"
-    exit $?
-    ;;
-  push)
-    cp "$3" "$4" 2>/dev/null || true
-    ;;
-esac
-exit 0
-`
+	t.Setenv("ARGV_LOG", filepath.Join(t.TempDir(), "argv.log"))
+	origin := fakeOriginScript
 	if err := os.WriteFile(script, []byte(origin), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,6 @@
 package apply
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,35 +19,8 @@ import (
 func versionlessOrigin(t *testing.T) (*config.Doc, config.Machine, string) {
 	t.Helper()
 	dir := t.TempDir()
-	pluginDir := filepath.Join(dir, "origins", "fake")
-	if err := os.MkdirAll(pluginDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeFakeOrigin(t, dir)
 	calls := filepath.Join(dir, "calls")
-	script := `#!/usr/bin/env bash
-case "$1" in
-  exists) exit 0 ;;
-  exec)
-    # The kit calls: exec <machine> -- bash --noprofile --norc -p -c
-    # <command>. Four fields come before the bash arguments.
-    shift 4
-    bash "$@"
-    exit $?
-    ;;
-  push)
-    # The kit calls: push <machine> <local> <remote>.
-    cp "$3" "$4" 2>/dev/null || true
-    ;;
-esac
-exit 0
-`
-	if err := os.WriteFile(filepath.Join(pluginDir, "origin.sh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"origins":{}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CALLS", calls)
 
 	instance := "work1"
 	d := &config.Doc{
@@ -64,6 +36,7 @@ exit 0
 			"pi": {Name: "pi", Kind: config.KindInstall, Install: "install.sh", Runtime: "bare"},
 		},
 	}
+	t.Setenv("CALLS", calls)
 	return d, config.Machine{Origin: &instance}, calls
 }
 

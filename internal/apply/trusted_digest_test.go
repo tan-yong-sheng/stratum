@@ -28,6 +28,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tan-yong-sheng/stratum/internal/remoteexec"
 )
 
 func runShellFunc(t *testing.T, script string) string {
@@ -103,7 +105,7 @@ func digestOf(t *testing.T, candidates []string, file string) (string, string) {
 	t.Helper()
 	script := trustedDigestRule(candidates) +
 		"stratum_digest " + shellQuote(file) + " 2>/dev/null; echo \"rc=$?\"\n"
-	argv := remoteBashArgv(script)
+	argv := remoteexec.Argv("local", script)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = t.TempDir()
 	cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
@@ -177,7 +179,7 @@ func TestRuleUsesTheRealSystemTool(t *testing.T) {
 }
 
 // TestStartupHooksDoNotReachTheRule: the rule is invoked through
-// remoteBashArgv, which passes --noprofile --norc -p. A BASH_ENV file and
+// remoteexec.Argv, which passes --noprofile --norc -p. A BASH_ENV file and
 // an exported function planted by the caller must not change the digest.
 //
 // Each poison has its own control, because they are stopped by different
