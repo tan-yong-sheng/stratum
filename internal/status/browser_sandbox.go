@@ -108,9 +108,9 @@ const t3BrowserSandboxCheck = `[ "$(uname -s)" = Linux ] || exit 0; sandbox_opt_
 // might be missing. So an execution error is an ordinary failure, and
 // only the confirmed blocked result is advisory.
 func t3BrowserSandboxProbe(script, originType, machine string, env map[string]string) Probe {
-	// The check runs in a login shell for the PATH the browser and sudo
-	// live on. remoteexec.LoginArgv keeps that login shell and applies the
-	// issue #109 env-clearing prefix.
+	// The check runs in a login shell for the PATH that runuser and
+	// timeout live on. remoteexec.LoginArgv keeps that login shell and
+	// applies the issue #109 env-clearing prefix.
 	args := append([]string{"exec", machine, "--"}, remoteexec.LoginArgv(originType, t3BrowserSandboxCheck)...)
 	code, err := runOrigin(script, args, env)
 	if err != nil {

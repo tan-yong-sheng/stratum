@@ -346,28 +346,8 @@ func TestUpdateThatFailsItsPostProbeDoesNotAdvanceTheDigest(t *testing.T) {
 	c.Probe = "bash " + probePath
 
 	script := filepath.Join(t.TempDir(), "origin.sh")
-	origin := `#!/usr/bin/env bash
-case "$1" in
-  exists) exit 0 ;;
-  exec)
-    # The kit calls: exec <machine> -- <argv>. <argv> is either
-    # "bash --noprofile --norc -p -c <command>" or, for a shell-parsed
-    # origin, "LD_PRELOAD= BASH_ENV= ENV= exec bash --noprofile --norc
-    # -p -c <command>". Drop the verb, the machine name, the "--", the
-    # env-clearing prefix and the inner exec, then run the rest.
-    shift 2
-    [ "$1" = "--" ] && shift
-    while [ "$1" = "LD_PRELOAD=" ] || [ "$1" = "BASH_ENV=" ] || [ "$1" = "ENV=" ]; do shift; done
-    [ "$1" = "exec" ] && shift
-    "$@"
-    exit $?
-    ;;
-  push)
-    cp "$3" "$4" 2>/dev/null || true
-    ;;
-esac
-exit 0
-`
+	t.Setenv("ARGV_LOG", filepath.Join(t.TempDir(), "argv.log"))
+	origin := fakeOriginScript
 	if err := os.WriteFile(script, []byte(origin), 0o755); err != nil {
 		t.Fatal(err)
 	}

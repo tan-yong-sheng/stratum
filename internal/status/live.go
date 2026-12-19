@@ -179,8 +179,8 @@ func probeMachine(d *config.Doc, name string, m config.Machine) ([]Probe, error)
 		}
 		// The probe runs in a login shell so the PATH the install scripts
 		// export is in effect. remoteexec.LoginArgv keeps that login shell
-		// and applies the issue #109 env-clearing prefix, so the probe
-		// shell is born unmapped.
+		// and, for shell-parsed origins, applies the issue #109
+		// env-clearing program, so the probe shell is born unmapped.
 		args := append([]string{"exec", name, "--"}, remoteexec.LoginArgv(originType, c.Probe)...)
 		code, err := runOrigin(script, args, env)
 		if err != nil {

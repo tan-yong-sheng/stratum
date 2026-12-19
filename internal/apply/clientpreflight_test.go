@@ -183,8 +183,9 @@ func TestCheckClientRemotePreflightMissingBinaryIsDistinct(t *testing.T) {
 	got := callsFile(t, calls)
 	first := strings.SplitN(got, "\n", 2)[0]
 	// The reachability probe runs first, in the login shell with the
-	// link script's PATH export ahead of it.
-	if !strings.HasSuffix(first, "; true") {
+	// link script's PATH export ahead of it. The argv is the issue #109
+	// eval program, whose last quoted word is the probe script.
+	if !strings.HasSuffix(first, "; true'") {
 		t.Errorf("first call = %q, want the reachability probe", first)
 	}
 }

@@ -108,7 +108,7 @@ func TestClientRemoteProbesTreatsAFailureAfterALostTargetAsUnreachable(t *testin
 	// probe: the connection dropped between the two.
 	write(t, script, "#!/bin/bash\nexport PATH=/usr/bin:/bin\ncmd=\"${@: -1}\"\n"+
 		"case \"$cmd\" in\n"+
-		"  *\"; true\") exit 1 ;;\n"+
+		"  *\"; true'\") exit 1 ;;\n"+
 		"esac\n"+
 		"bash -c \"$cmd\"\n")
 	m := config.Machine{Clients: []string{"t3"}}
